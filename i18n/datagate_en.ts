@@ -620,5 +620,645 @@ See stderr log line "AppConfig: loaded …" when DATAGATE_LOG=1 or Debug build.<
       <source>A new version (%1) is available. Open the release page?</source>
       <translation>A new version (%1) is available. Open the release page?</translation>
     </message>
+    <message>
+      <source>Last 7 days</source>
+      <translation>Last 7 days</translation>
+    </message>
+    <message>
+      <source>Last 30 days</source>
+      <translation>Last 30 days</translation>
+    </message>
+    <message>
+      <source>Last 2 months</source>
+      <translation>Last 2 months</translation>
+    </message>
+    <message>
+      <source>Last 3 months</source>
+      <translation>Last 3 months</translation>
+    </message>
+    <message>
+      <source>Last 6 months</source>
+      <translation>Last 6 months</translation>
+    </message>
+    <message>
+      <source>Last year</source>
+      <translation>Last year</translation>
+    </message>
+    <message>
+      <source>Last 2 years</source>
+      <translation>Last 2 years</translation>
+    </message>
+    <message>
+      <source>Signed in as %1. Enter the 6-digit code from your authenticator app to finish signing in.</source>
+      <translation>Signed in as %1. Enter the 6-digit code from your authenticator app to finish signing in.</translation>
+    </message>
+    <message>
+      <source>Enter the 6-digit code from your authenticator app to finish signing in.</source>
+      <translation>Enter the 6-digit code from your authenticator app to finish signing in.</translation>
+    </message>
+    <message>
+      <source>Back to sign in</source>
+      <translation>Back to sign in</translation>
+    </message>
+    <message>
+      <source>Verify and sign in</source>
+      <translation>Verify and sign in</translation>
+    </message>
+    <message>
+      <source>Verifying…</source>
+      <translation>Verifying…</translation>
+    </message>
+    <message>
+      <source>This verification step expired. Sign in again — you are not logged in yet.</source>
+      <translation>This verification step expired. Sign in again — you are not logged in yet.</translation>
+    </message>
+    <message>
+      <source>Sign in again — the verification step expired.</source>
+      <translation>Sign in again — the verification step expired.</translation>
+    </message>
+    <message>
+      <source>Admin security</source>
+      <translation>Admin security</translation>
+    </message>
+    <message>
+      <source>Two-factor authentication</source>
+      <translation>Two-factor authentication</translation>
+    </message>
+    <message>
+      <source>Administrators must use an authenticator app (Google Authenticator, Authy, 1Password, etc.) for sign-in. Set it up now to continue.</source>
+      <translation>Administrators must use an authenticator app (Google Authenticator, Authy, 1Password, etc.) for sign-in. Set it up now to continue.</translation>
+    </message>
+    <message>
+      <source>You must enable two-factor authentication before using DataGate.</source>
+      <translation>You must enable two-factor authentication before using DataGate.</translation>
+    </message>
+    <message>
+      <source>Begin setup</source>
+      <translation>Begin setup</translation>
+    </message>
+    <message>
+      <source>Confirm and continue</source>
+      <translation>Confirm and continue</translation>
+    </message>
+    <message>
+      <source>Setup URI:</source>
+      <translation>Setup URI:</translation>
+    </message>
+    <message>
+      <source>Manual secret:</source>
+      <translation>Manual secret:</translation>
+    </message>
+    <message>
+      <source>Scan the URI or enter the secret in your authenticator app, then enter the 6-digit code.</source>
+      <translation>Scan the URI or enter the secret in your authenticator app, then enter the 6-digit code.</translation>
+    </message>
+    <message>
+      <source>Enter the 6-digit code from your authenticator app.</source>
+      <translation>Enter the 6-digit code from your authenticator app.</translation>
+    </message>
+    <message>
+      <source>Telegram setup</source>
+      <translation>Telegram setup</translation>
+    </message>
+    <message>
+      <source>Complete Telegram setup</source>
+      <translation>Complete Telegram setup</translation>
+    </message>
+    <message>
+      <source>On the Free and Default plans, VPN configs from the Telegram bot require either a subscription to the official channel or linking your Telegram account to this sign-in.</source>
+      <translation>On the Free and Default plans, VPN configs from the Telegram bot require either a subscription to the official channel or linking your Telegram account to this sign-in.</translation>
+    </message>
+    <message>
+      <source>Or link your Telegram account</source>
+      <translation>Or link your Telegram account</translation>
+    </message>
+    <message>
+      <source>Open the DataGate Telegram bot (/register if needed), enter your numeric Telegram user ID below, then enter the link code in the bot with /link_account CODE or by sending the code in private chat.</source>
+      <translation>Open the DataGate Telegram bot (/register if needed), enter your numeric Telegram user ID below, then enter the link code in the bot with /link_account CODE or by sending the code in private chat.</translation>
+    </message>
+    <message>
+      <source>Open Telegram channel</source>
+      <translation>Open Telegram channel</translation>
+    </message>
+    <message>
+      <source>Telegram user ID</source>
+      <translation>Telegram user ID</translation>
+    </message>
+    <message>
+      <source>Request link code</source>
+      <translation>Request link code</translation>
+    </message>
+    <message>
+      <source>Enter this code in the Telegram bot within the time shown. The code works only for the Telegram ID you entered.</source>
+      <translation>Enter this code in the Telegram bot within the time shown. The code works only for the Telegram ID you entered.</translation>
+    </message>
+    <message>
+      <source>Check again</source>
+      <translation>Check again</translation>
+    </message>
+    <message>
+      <source>Close</source>
+      <translation>Close</translation>
+    </message>
+    <message>
+      <source>Your plan requires Telegram setup before using VPN configs from the bot.</source>
+      <translation>Your plan requires Telegram setup before using VPN configs from the bot.</translation>
+    </message>
+    <message>
+      <source>Plan: %1 — complete one of the steps below.</source>
+      <translation>Plan: %1 — complete one of the steps below.</translation>
+    </message>
+    <message>
+      <source>Subscribe to the required Telegram channel, then tap Check again.</source>
+      <translation>Subscribe to the required Telegram channel, then tap Check again.</translation>
+    </message>
+    <message>
+      <source>Required channel: %1</source>
+      <translation>Required channel: %1</translation>
+    </message>
+    <message>
+      <source>Account linking is not available for this sign-in. Subscribe to the channel above, or sign in with Google or email/password and try again.</source>
+      <translation>Account linking is not available for this sign-in. Subscribe to the channel above, or sign in with Google or email/password and try again.</translation>
+    </message>
+    <message>
+      <source>A grace period may be active in the Telegram bot. Channel subscription or account linking is still recommended.</source>
+      <translation>A grace period may be active in the Telegram bot. Channel subscription or account linking is still recommended.</translation>
+    </message>
+    <message>
+      <source>Enter your numeric Telegram user ID.</source>
+      <translation>Enter your numeric Telegram user ID.</translation>
+    </message>
+    <message>
+      <source>Telegram user ID must be a positive number.</source>
+      <translation>Telegram user ID must be a positive number.</translation>
+    </message>
+    <message>
+      <source>Link code issued. Enter it in the Telegram bot, then tap Check again.</source>
+      <translation>Link code issued. Enter it in the Telegram bot, then tap Check again.</translation>
+    </message>
+    <message>
+      <source>Link code expired. Request a new code.</source>
+      <translation>Link code expired. Request a new code.</translation>
+    </message>
+    <message>
+      <source>Expires in %1:%2</source>
+      <translation>Expires in %1:%2</translation>
+    </message>
+    <message>
+      <source>Could not load free-tier status (%1).</source>
+      <translation>Could not load free-tier status (%1).</translation>
+    </message>
+    <message>
+      <source>Could not request link code (%1).</source>
+      <translation>Could not request link code (%1).</translation>
+    </message>
+    <message>
+      <source>Link code request returned no code.</source>
+      <translation>Link code request returned no code.</translation>
+    </message>
+    <message>
+      <source>Traffic quota</source>
+      <translation>Traffic quota</translation>
+    </message>
+    <message>
+      <source>This calendar month</source>
+      <translation>This calendar month</translation>
+    </message>
+    <message>
+      <source>Today</source>
+      <translation>Today</translation>
+    </message>
+    <message>
+      <source>Traffic usage needs an OpenVPN client ID (external ID) on your account.</source>
+      <translation>Traffic usage needs an OpenVPN client ID (external ID) on your account.</translation>
+    </message>
+    <message>
+      <source>No daily or monthly traffic limit on the active quota plan for today, or no plan is active.</source>
+      <translation>No daily or monthly traffic limit on the active quota plan for today, or no plan is active.</translation>
+    </message>
+    <message>
+      <source>Usage data unavailable.</source>
+      <translation>Usage data unavailable.</translation>
+    </message>
+    <message>
+      <source>Used %1 / %2 (%3%)</source>
+      <translation>Used %1 / %2 (%3%)</translation>
+    </message>
+    <message>
+      <source>Over by %1</source>
+      <translation>Over by %1</translation>
+    </message>
+    <message>
+      <source>Remaining %1</source>
+      <translation>Remaining %1</translation>
+    </message>
+    <message>
+      <source>Profiles</source>
+      <translation>Profiles</translation>
+    </message>
+    <message>
+      <source>Local profile…</source>
+      <translation>Local profile…</translation>
+    </message>
+    <message>
+      <source>Profile:</source>
+      <translation>Profile:</translation>
+    </message>
+    <message>
+      <source>Import your own .ovpn files and connect directly (without the DataGate WSS bridge).</source>
+      <translation>Import your own .ovpn files and connect directly (without the DataGate WSS bridge).</translation>
+    </message>
+    <message>
+      <source>Import .ovpn…</source>
+      <translation>Import .ovpn…</translation>
+    </message>
+    <message>
+      <source>Rename</source>
+      <translation>Rename</translation>
+    </message>
+    <message>
+      <source>Delete</source>
+      <translation>Delete</translation>
+    </message>
+    <message>
+      <source>Xray profiles: Coming soon.</source>
+      <translation>Xray profiles: Coming soon.</translation>
+    </message>
+    <message>
+      <source>Choose a local profile or import an .ovpn file.</source>
+      <translation>Choose a local profile or import an .ovpn file.</translation>
+    </message>
+    <message>
+      <source>Local profile</source>
+      <translation>Local profile</translation>
+    </message>
+    <message>
+      <source>OpenVPN profile is empty.</source>
+      <translation>OpenVPN profile is empty.</translation>
+    </message>
+    <message>
+      <source>No valid remote line found in the .ovpn file.</source>
+      <translation>No valid remote line found in the .ovpn file.</translation>
+    </message>
+    <message>
+      <source>Connecting to local profile: %1</source>
+      <translation>Connecting to local profile: %1</translation>
+    </message>
+    <message>
+      <source>Direct OpenVPN (no WSS bridge)…</source>
+      <translation>Direct OpenVPN (no WSS bridge)…</translation>
+    </message>
+    <message>
+      <source>Import OpenVPN profile</source>
+      <translation>Import OpenVPN profile</translation>
+    </message>
+    <message>
+      <source>OpenVPN configs (*.ovpn *.conf);;All files (*)</source>
+      <translation>OpenVPN configs (*.ovpn *.conf);;All files (*)</translation>
+    </message>
+    <message>
+      <source>Profile name</source>
+      <translation>Profile name</translation>
+    </message>
+    <message>
+      <source>Display name:</source>
+      <translation>Display name:</translation>
+    </message>
+    <message>
+      <source>Imported local profile: %1</source>
+      <translation>Imported local profile: %1</translation>
+    </message>
+    <message>
+      <source>Select a profile first.</source>
+      <translation>Select a profile first.</translation>
+    </message>
+    <message>
+      <source>Rename profile</source>
+      <translation>Rename profile</translation>
+    </message>
+    <message>
+      <source>Disconnect from this profile before deleting it.</source>
+      <translation>Disconnect from this profile before deleting it.</translation>
+    </message>
+    <message>
+      <source>Delete profile "%1"?</source>
+      <translation>Delete profile "%1"?</translation>
+    </message>
+    <message>
+      <source>Deleted local profile: %1</source>
+      <translation>Deleted local profile: %1</translation>
+    </message>
+    <message>
+      <source>App local data path is unavailable.</source>
+      <translation>App local data path is unavailable.</translation>
+    </message>
+    <message>
+      <source>Could not create profiles directory.</source>
+      <translation>Could not create profiles directory.</translation>
+    </message>
+    <message>
+      <source>Could not write profiles index.</source>
+      <translation>Could not write profiles index.</translation>
+    </message>
+    <message>
+      <source>Could not create profile folder.</source>
+      <translation>Could not create profile folder.</translation>
+    </message>
+    <message>
+      <source>Could not write profile.json.</source>
+      <translation>Could not write profile.json.</translation>
+    </message>
+    <message>
+      <source>Could not read the selected file.</source>
+      <translation>Could not read the selected file.</translation>
+    </message>
+    <message>
+      <source>The OpenVPN file is empty.</source>
+      <translation>The OpenVPN file is empty.</translation>
+    </message>
+    <message>
+      <source>OpenVPN profile</source>
+      <translation>OpenVPN profile</translation>
+    </message>
+    <message>
+      <source>Could not write config.ovpn.</source>
+      <translation>Could not write config.ovpn.</translation>
+    </message>
+    <message>
+      <source>Invalid profile name.</source>
+      <translation>Invalid profile name.</translation>
+    </message>
+    <message>
+      <source>Profile not found.</source>
+      <translation>Profile not found.</translation>
+    </message>
+    <message>
+      <source>Invalid profile id.</source>
+      <translation>Invalid profile id.</translation>
+    </message>
+    <message>
+      <source>Profile is not an OpenVPN config.</source>
+      <translation>Profile is not an OpenVPN config.</translation>
+    </message>
+    <message>
+      <source>Could not read config.ovpn.</source>
+      <translation>Could not read config.ovpn.</translation>
+    </message>
+    <message>
+      <source>Import VLESS / JSON…</source>
+      <translation>Import VLESS / JSON…</translation>
+    </message>
+    <message>
+      <source>Import OpenVPN (.ovpn) or Xray (vless:// / JSON) profiles and connect without the DataGate WSS bridge.</source>
+      <translation>Import OpenVPN (.ovpn) or Xray (vless:// / JSON) profiles and connect without the DataGate WSS bridge.</translation>
+    </message>
+    <message>
+      <source>Connect VLESS (Xray)…</source>
+      <translation>Connect VLESS (Xray)…</translation>
+    </message>
+    <message>
+      <source> (Xray)</source>
+      <translation> (Xray)</translation>
+    </message>
+    <message>
+      <source> (OpenVPN)</source>
+      <translation> (OpenVPN)</translation>
+    </message>
+    <message>
+      <source>Import Xray</source>
+      <translation>Import Xray</translation>
+    </message>
+    <message>
+      <source>Import a vless:// link or an Xray JSON config file.</source>
+      <translation>Import a vless:// link or an Xray JSON config file.</translation>
+    </message>
+    <message>
+      <source>Paste vless://…</source>
+      <translation>Paste vless://…</translation>
+    </message>
+    <message>
+      <source>Choose JSON file…</source>
+      <translation>Choose JSON file…</translation>
+    </message>
+    <message>
+      <source>Import VLESS</source>
+      <translation>Import VLESS</translation>
+    </message>
+    <message>
+      <source>vless:// link:</source>
+      <translation>vless:// link:</translation>
+    </message>
+    <message>
+      <source>Imported Xray profile: %1</source>
+      <translation>Imported Xray profile: %1</translation>
+    </message>
+    <message>
+      <source>Import Xray JSON</source>
+      <translation>Import Xray JSON</translation>
+    </message>
+    <message>
+      <source>JSON configs (*.json);;All files (*)</source>
+      <translation>JSON configs (*.json);;All files (*)</translation>
+    </message>
+    <message>
+      <source>Select a server row first.</source>
+      <translation>Select a server row first.</translation>
+    </message>
+    <message>
+      <source>Invalid server id.</source>
+      <translation>Invalid server id.</translation>
+    </message>
+    <message>
+      <source>Requesting Xray VLESS link for %1…</source>
+      <translation>Requesting Xray VLESS link for %1…</translation>
+    </message>
+    <message>
+      <source>Expected a vless:// link.</source>
+      <translation>Expected a vless:// link.</translation>
+    </message>
+    <message>
+      <source>Invalid vless:// URI (need uuid@host:port).</source>
+      <translation>Invalid vless:// URI (need uuid@host:port).</translation>
+    </message>
+    <message>
+      <source>Invalid Xray JSON: %1</source>
+      <translation>Invalid Xray JSON: %1</translation>
+    </message>
+    <message>
+      <source>JSON must be a full Xray config or a VLESS outbound object.</source>
+      <translation>JSON must be a full Xray config or a VLESS outbound object.</translation>
+    </message>
+    <message>
+      <source>Xray profile</source>
+      <translation>Xray profile</translation>
+    </message>
+    <message>
+      <source>Could not write config.json.</source>
+      <translation>Could not write config.json.</translation>
+    </message>
+    <message>
+      <source>Profile is not an Xray config.</source>
+      <translation>Profile is not an Xray config.</translation>
+    </message>
+    <message>
+      <source>Could not read config.json.</source>
+      <translation>Could not read config.json.</translation>
+    </message>
+    <message>
+      <source>Disconnect the current Xray session first.</source>
+      <translation>Disconnect the current Xray session first.</translation>
+    </message>
+    <message>
+      <source>Xray config is empty.</source>
+      <translation>Xray config is empty.</translation>
+    </message>
+    <message>
+      <source>Could not create temporary Xray config file.</source>
+      <translation>Could not create temporary Xray config file.</translation>
+    </message>
+    <message>
+      <source>Xray config file not found.</source>
+      <translation>Xray config file not found.</translation>
+    </message>
+    <message>
+      <source>DataGateXray was not found next to this program (and no xray on PATH). Build with Go + third_party/xray-core, or install Xray-core.</source>
+      <translation>DataGateXray was not found next to this program (and no xray on PATH). Build with Go + third_party/xray-core, or install Xray-core.</translation>
+    </message>
+    <message>
+      <source>Starting Xray: %1</source>
+      <translation>Starting Xray: %1</translation>
+    </message>
+    <message>
+      <source>Xray did not start within 8s (%1).</source>
+      <translation>Xray did not start within 8s (%1).</translation>
+    </message>
+    <message>
+      <source>Xray started (local SOCKS proxy).</source>
+      <translation>Xray started (local SOCKS proxy).</translation>
+    </message>
+    <message>
+      <source>Xray exited (code %1).</source>
+      <translation>Xray exited (code %1).</translation>
+    </message>
+    <message>
+      <source>Xray failed (exit %1).</source>
+      <translation>Xray failed (exit %1).</translation>
+    </message>
+    <message>
+      <source>Xray failed (exit %1):
+%2</source>
+      <translation>Xray failed (exit %1):
+%2</translation>
+    </message>
+    <message>
+      <source>Xray process error: %1</source>
+      <translation>Xray process error: %1</translation>
+    </message>
+    <message>
+      <source>Invalid JSON while loading Xray link.</source>
+      <translation>Invalid JSON while loading Xray link.</translation>
+    </message>
+    <message>
+      <source>Xray link response has no content (base64).</source>
+      <translation>Xray link response has no content (base64).</translation>
+    </message>
+    <message>
+      <source>Not signed in or missing server id.</source>
+      <translation>Not signed in or missing server id.</translation>
+    </message>
+    <message>
+      <source>Create Xray link failed (HTTP %1).</source>
+      <translation>Create Xray link failed (HTTP %1).</translation>
+    </message>
+    <message>
+      <source>Xray link download failed (HTTP %1).</source>
+      <translation>Xray link download failed (HTTP %1).</translation>
+    </message>
+    <message>
+      <source>Xray TUN requires CAP_NET_ADMIN on DataGateXray. Use Settings → Grant TUN capability (also applies to DataGateXray), then fully restart DataGate.</source>
+      <translation>Xray TUN requires CAP_NET_ADMIN on DataGateXray. Use Settings → Grant TUN capability (also applies to DataGateXray), then fully restart DataGate.</translation>
+    </message>
+    <message>
+      <source>Xray started (TUN + SOCKS :%1). Grant TUN on DataGateXray if the tunnel fails.</source>
+      <translation>Xray started (TUN + SOCKS :%1). Grant TUN on DataGateXray if the tunnel fails.</translation>
+    </message>
+    <message>
+      <source>Xray started (local SOCKS :%1).</source>
+      <translation>Xray started (local SOCKS :%1).</translation>
+    </message>
+    <message>
+      <source>Could not find a vless:// link or a valid Xray JSON config in the response.</source>
+      <translation>Could not find a vless:// link or a valid Xray JSON config in the response.</translation>
+    </message>
+    <message>
+      <source>Import OpenVPN (.ovpn) or Xray (vless:// / JSON). Xray uses TUN (+ local SOCKS). Grant TUN capability on DataGateXray after each rebuild.</source>
+      <translation>Import OpenVPN (.ovpn) or Xray (vless:// / JSON). Xray uses TUN (+ local SOCKS). Grant TUN capability on DataGateXray after each rebuild.</translation>
+    </message>
+    <message>
+      <source>setcap finished for OpenVPN/helper and DataGateXray (when present).%1
+
+You must quit DataGate completely and start it again — only a new process picks up file capabilities.
+
+After each CMake rebuild, run Grant again.</source>
+      <translation>setcap finished for OpenVPN/helper and DataGateXray (when present).%1
+
+You must quit DataGate completely and start it again — only a new process picks up file capabilities.
+
+After each CMake rebuild, run Grant again.</translation>
+    </message>
+    <message>
+      <source>Some setcap calls failed.%1
+
+Manual example:
+sudo setcap cap_net_admin+ep %2</source>
+      <translation>Some setcap calls failed.%1
+
+Manual example:
+sudo setcap cap_net_admin+ep %2</translation>
+    </message>
+    <message>
+      <source>
+— %1 —
+</source>
+      <translation>
+— %1 —
+</translation>
+    </message>
+    <message>
+      <source>setcap OK.
+getcap: %1
+</source>
+      <translation>setcap OK.
+getcap: %1
+</translation>
+    </message>
+    <message>
+      <source>pkexec/setcap failed (exit %1).
+%2
+</source>
+      <translation>pkexec/setcap failed (exit %1).
+%2
+</translation>
+    </message>
+    <message>
+      <source> (TUN + SOCKS :%1)</source>
+      <translation> (TUN + SOCKS :%1)</translation>
+    </message>
+    <message>
+      <source> (SOCKS :%1)</source>
+      <translation> (SOCKS :%1)</translation>
+    </message>
+    <message>
+      <source>(empty)</source>
+      <translation>(empty)</translation>
+    </message>
+    <message>
+      <source>Update required</source>
+      <translation>Update required</translation>
+    </message>
+    <message>
+      <source>This version of DataGate is no longer supported by the server. Please update the app.</source>
+      <translation>This version of DataGate is no longer supported by the server. Please update the app.</translation>
+    </message>
   </context>
 </TS>

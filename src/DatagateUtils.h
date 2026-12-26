@@ -21,6 +21,9 @@ struct BestServer {
     bool isOnline = false;
     /// From v2 API; true if missing (v1-compatible).
     bool isAccessibleForUserQuotaPlan = true;
+    /// API VpnServerType: 0 = OpenVpn, 1 = Xray.
+    int serverType = 0;
+    bool isXray() const { return serverType == 1; }
 };
 
 struct ParsedRemote {
@@ -35,6 +38,12 @@ constexpr quint16 kDefaultBridgePort = 18080;
 
 /// Linux: best-effort kill processes still bound to the local bridge port (orphan openvpn after crash/kill -9).
 void releaseStaleBridgePort(quint16 port);
+
+/// Linux: kill orphan OpenVPN/helper processes left after GUI kill -9 (datagate-*.ovpn / DataGateOvpn3Helper).
+void releaseStaleDatagateVpnClients();
+
+/// Linux: remove leftover OpenVPN def1 / Xray TUN routes after abrupt stop (keeps LAN default intact).
+void scrubStaleLinuxVpnRoutes();
 
 /// 22-char URL-safe token (DataGateWin InstallationIdService).
 QString getOrCreateInstallationId();
@@ -59,8 +68,12 @@ ParsedRemote parseFirstRemoteFromOvpn(const QString& ovpnUtf8);
 QString patchOvpnRemoteToLocal(const QString& ovpnUtf8, const QString& localHost, quint16 localPort,
     bool ignoreRedirectGateway = false, const QString& routeBypassLines = QString());
 
-/// Resolve hostnames to IPv4 and build OpenVPN `route … net_gateway` lines (bypass full tunnel for WSS/API peers).
+/// Resolve hostnames to IPv4 and build OpenVPN `route … net_gateway` lines
+/// (WSS/API peers and direct `remote` endpoint — must stay off the tunnel).
 QString openVpnRouteBypassNetGatewayLines(const QStringList& hostnames);
+
+/// Linux: `ip -4 route get <host>` → `src` address used for that destination (for OpenVPN `--local`).
+QString ipv4SourceAddressForDestination(const QString& hostOrIp);
 
 QString httpsToWssProxyBase(const QString& baseApiUrl);
 
@@ -69,10 +82,13 @@ QUrl wssProxyUrl(const QString& baseApiUrl, bool udpMode);
 
 std::optional<BestServer> pickBestServerWinStyle(const QByteArray& jsonBody);
 
-/// WSS-enabled servers only: id and display name (for manual server combo / Statistics).
+/// WSS OpenVPN servers only: id and display name (Statistics / legacy).
 QVector<QPair<int, QString>> listWssServersFromStatusJson(const QByteArray& jsonBody);
 
-/// Pick one server by id from get-all-with-status JSON; requires isEnableWss and valid apiUrl.
+/// Home “Choose server”: WSS OpenVPN + Xray. Labels include engine suffix.
+QVector<BestServer> listManualConnectServersFromStatusJson(const QByteArray& jsonBody);
+
+/// Pick one server by id from get-all-with-status (WSS OpenVPN or Xray).
 std::optional<BestServer> pickServerByIdFromStatusJson(const QByteArray& jsonBody, int serverId);
 
 void saveLastSelectedServerId(int id);
@@ -121,6 +137,9 @@ bool fetchUserVpnAccessInfoSync(QNetworkAccessManager* nam, const QString& apiBa
 #if defined(__linux__)
 /// Linux: `getcap` output for this path (best-effort).
 QString linuxFileGetcapLine(const QString& canonicalExecutablePath);
+
+/// True if `getcap` reports cap_net_admin on the file (needed before TUN / socket_protect).
+bool linuxExecutableHasCapNetAdmin(const QString& canonicalExecutablePath);
 
 /// `/proc/self/status` TracerPid, or -1 if unreadable. Non-zero ⇒ ptrace (debugger attached).
 int linuxProcSelfTracerPid();

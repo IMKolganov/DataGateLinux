@@ -1,4 +1,5 @@
 #include "VpnSession.h"
+#include "ClientIdentity.h"
 
 #include "AppConfig.h"
 #include "DatagateTr.h"
@@ -23,6 +24,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStringList>
 #include <QTemporaryFile>
 #include <QUrl>
@@ -56,7 +58,7 @@ bool logLooksLikeTunPermissionDenied(const QString& log)
 
 VpnSession::VpnSession(QObject* parent)
     : QObject(parent)
-    , m_nam(new QNetworkAccessManager(this))
+    , m_nam(new DatagateNetworkAccessManager(this))
     , m_tcpBridge(new WssTcpBridge(this))
     , m_udpBridge(new UdpWssBridge(this))
     , m_ovpn(new QProcess(this))
@@ -77,7 +79,24 @@ VpnSession::VpnSession(QObject* parent)
             return;
         }
         m_ovpnLogBuffer.append(chunk);
-        qCDebug(lcVpn).nospace() << "openvpn: " << chunk;
+        // Stream complete lines into the UI journal (MergedChannels = stdout+stderr).
+        while (true) {
+            const int nl = m_ovpnLogBuffer.indexOf('\n');
+            if (nl < 0) {
+                break;
+            }
+            QByteArray raw = m_ovpnLogBuffer.left(nl);
+            m_ovpnLogBuffer.remove(0, nl + 1);
+            if (!raw.isEmpty() && raw.endsWith('\r')) {
+                raw.chop(1);
+            }
+            const QString line = QString::fromUtf8(raw).trimmed();
+            if (line.isEmpty()) {
+                continue;
+            }
+            qCDebug(lcVpn).nospace() << "openvpn: " << line;
+            emit engineLog(line);
+        }
     });
 
 #if defined(DATAGATE_EMBEDDED_OPENVPN3_USE_EXTERNAL_HELPER)
@@ -117,6 +136,7 @@ VpnSession::VpnSession(QObject* parent)
             const bool stoppedByUser = m_userStopVpn;
             m_userStopVpn = false;
             if (!stoppedByUser) {
+                m_localProfileId.clear();
                 emit vpnDown();
             }
         });
@@ -165,38 +185,53 @@ void VpnSession::abortPendingReplies()
     }
 }
 
-void VpnSession::connectVpn(const QString& backendBaseUrl, const QString& bearerAccessToken,
-    const QString& openVpnExecutable, bool autoPickServer, int manualServerId)
+bool VpnSession::isOpenVpnEngineBusy() const
 {
 #if defined(DATAGATE_EMBEDDED_OPENVPN3)
 #if defined(DATAGATE_EMBEDDED_OPENVPN3_USE_EXTERNAL_HELPER)
     if (m_ovpn3Helper && m_ovpn3Helper->state() != QProcess::NotRunning) {
-        emit errorMessage(Datagate::tr("Disconnect the current OpenVPN session first."));
-        return;
+        return true;
     }
 #else
     if (m_ovpn3Thread && m_ovpn3Thread->joinable()) {
-        emit errorMessage(Datagate::tr("Disconnect the current OpenVPN session first."));
-        return;
+        return true;
     }
 #endif
 #endif
-    if (m_ovpn->state() != QProcess::NotRunning) {
+    return m_ovpn && m_ovpn->state() != QProcess::NotRunning;
+}
+
+bool VpnSession::beginConnectAttempt(const QString& openVpnExecutable)
+{
+    if (isOpenVpnEngineBusy()) {
         emit errorMessage(Datagate::tr("Disconnect the current OpenVPN session first."));
-        return;
+        return false;
     }
     if (m_connecting) {
         emit errorMessage(Datagate::tr("Connection already in progress."));
-        return;
+        return false;
     }
+    // Drop orphans from previous GUI kill -9 / crashed sessions before starting a new client.
+    DatagateUtils::releaseStaleDatagateVpnClients();
     abortPendingReplies();
     m_connecting = true;
     m_userStopVpn = false;
+    m_localProfileId.clear();
+    m_openVpnExe = DatagateUtils::resolvedOpenVpnExecutable(openVpnExecutable);
+    return true;
+}
+
+void VpnSession::connectVpn(const QString& backendBaseUrl, const QString& bearerAccessToken,
+    const QString& openVpnExecutable, bool autoPickServer, int manualServerId)
+{
+    if (!beginConnectAttempt(openVpnExecutable)) {
+        return;
+    }
     m_autoPickServer = autoPickServer;
     m_manualServerId = manualServerId;
     m_baseUrl = backendBaseUrl.trimmed();
     m_token = bearerAccessToken.trimmed();
-    m_openVpnExe = DatagateUtils::resolvedOpenVpnExecutable(openVpnExecutable);
+    m_server = BestServer{};
 
     DatagateUtils::ensureInstallationId();
     const QString ext = DatagateUtils::externalIdFromJwt(m_token);
@@ -210,9 +245,39 @@ void VpnSession::connectVpn(const QString& backendBaseUrl, const QString& bearer
     stepFetchServers();
 }
 
+void VpnSession::connectLocalOvpn(const QString& ovpnText, const QString& displayName,
+    const QString& openVpnExecutable, const QString& localProfileId)
+{
+    if (!beginConnectAttempt(openVpnExecutable)) {
+        return;
+    }
+    m_baseUrl.clear();
+    m_token.clear();
+    m_commonName.clear();
+    m_localProfileId = localProfileId.trimmed();
+    m_server = BestServer{};
+    m_server.name = displayName.trimmed().isEmpty() ? Datagate::tr("Local profile") : displayName.trimmed();
+
+    const QString text = ovpnText;
+    if (text.trimmed().isEmpty()) {
+        m_connecting = false;
+        emit errorMessage(Datagate::tr("OpenVPN profile is empty."));
+        return;
+    }
+    const ParsedRemote remote = DatagateUtils::parseFirstRemoteFromOvpn(text);
+    if (remote.host.isEmpty()) {
+        m_connecting = false;
+        emit errorMessage(Datagate::tr("No valid remote line found in the .ovpn file."));
+        return;
+    }
+
+    emit statusMessage(Datagate::tr("Connecting to local profile: %1").arg(m_server.name));
+    startOpenVpnEngine(text, /*useWssBridge=*/false);
+}
+
 void VpnSession::stepFetchServers()
 {
-    QUrl url(joinUrl(m_baseUrl, QStringLiteral("api/v2/open-vpn-servers/get-all-with-status")));
+    QUrl url(joinUrl(m_baseUrl, QStringLiteral("api/v3/open-vpn-servers/get-all-with-status")));
     QNetworkRequest req(url);
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     req.setRawHeader("Accept", "application/json");
@@ -248,8 +313,14 @@ void VpnSession::stepFetchServers()
             if (!best.has_value()) {
                 m_connecting = false;
                 emit errorMessage(
-                    Datagate::tr("Server id %1 not found or is not WSS-enabled (refresh the list on Access).")
+                    Datagate::tr("Server id %1 not found or is not connectable (refresh the list on Access).")
                         .arg(m_manualServerId));
+                return;
+            }
+            if (best->isXray()) {
+                m_connecting = false;
+                emit errorMessage(Datagate::tr(
+                    "This is an Xray (VLESS) server. Use Home → Choose server (Xray) or Access → Connect VLESS."));
                 return;
             }
             if (!best->isAccessibleForUserQuotaPlan) {
@@ -400,36 +471,14 @@ void VpnSession::stopBridges()
 
 void VpnSession::stepStartBridgeAndOpenVpn(const QString& configText)
 {
+    startOpenVpnEngine(configText, /*useWssBridge=*/true);
+}
+
+void VpnSession::startOpenVpnEngine(const QString& configText, bool useWssBridge)
+{
     const QString proto = DatagateUtils::tryGetProtoFromOvpn(configText).toLower();
     const bool useUdp = proto.startsWith(QStringLiteral("udp"));
     const ParsedRemote pr = DatagateUtils::parseFirstRemoteFromOvpn(configText);
-
-    const QUrl wss = DatagateUtils::wssProxyUrl(m_server.apiUrl, useUdp);
-    if (wss.isEmpty() || !wss.isValid()) {
-        m_connecting = false;
-        emit errorMessage(Datagate::tr("Invalid server apiUrl."));
-        return;
-    }
-
-    DatagateUtils::releaseStaleBridgePort(DatagateUtils::kDefaultBridgePort);
-    stopBridges();
-
-    const quint16 bridgePort = DatagateUtils::kDefaultBridgePort;
-    bool bridgeOk = false;
-    if (useUdp) {
-        bridgeOk = m_udpBridge->start(bridgePort, wss, pr.host, pr.port, AppConfig::udpBridgeFramed());
-    } else {
-        bridgeOk = m_tcpBridge->start(bridgePort, wss);
-    }
-
-    if (!bridgeOk) {
-        m_connecting = false;
-        emit errorMessage(
-            Datagate::tr("Could not bind local port %1 for the WSS bridge. Another process may still hold it "
-               "(e.g. orphan openvpn after killing DataGate). On Linux try: fuser -k %1/udp ; fuser -k %1/tcp")
-                .arg(bridgePort));
-        return;
-    }
 
     const bool ignoreRg = AppConfig::openVpnIgnoreRedirectGateway();
     if (ignoreRg) {
@@ -438,24 +487,99 @@ void VpnSession::stepStartBridgeAndOpenVpn(const QString& configText)
             "(see appsettings OpenVpn.IgnoreRedirectGateway)");
     }
 
-    // redirect-gateway sends all traffic via tun; WSS to the proxy and HTTPS to Api:BaseUrl must stay on LAN.
-    QStringList bypassHosts;
-    bypassHosts << wss.host();
-    const QUrl apiBase(AppConfig::apiBaseUrl().trimmed());
-    if (apiBase.isValid() && !apiBase.host().isEmpty() && apiBase.host() != wss.host()) {
-        bypassHosts << apiBase.host();
-    }
-    const QString routeBypass = DatagateUtils::openVpnRouteBypassNetGatewayLines(bypassHosts);
-    if (!routeBypass.isEmpty()) {
-        qCInfo(lcVpn, "OpenVPN: route bypass for WSS/API (net_gateway):\n%s", qPrintable(routeBypass.trimmed()));
-    }
+    QString engineConfig = configText;
+    quint16 bridgePort = 0;
 
-    const QString patched = DatagateUtils::patchOvpnRemoteToLocal(
-        configText, QStringLiteral("127.0.0.1"), bridgePort, ignoreRg, routeBypass);
+    if (useWssBridge) {
+        const QUrl wss = DatagateUtils::wssProxyUrl(m_server.apiUrl, useUdp);
+        if (wss.isEmpty() || !wss.isValid()) {
+            m_connecting = false;
+            emit errorMessage(Datagate::tr("Invalid server apiUrl."));
+            return;
+        }
+
+        DatagateUtils::releaseStaleBridgePort(DatagateUtils::kDefaultBridgePort);
+        stopBridges();
+
+        bridgePort = DatagateUtils::kDefaultBridgePort;
+        bool bridgeOk = false;
+        if (useUdp) {
+            bridgeOk = m_udpBridge->start(bridgePort, wss, pr.host, pr.port, AppConfig::udpBridgeFramed());
+        } else {
+            bridgeOk = m_tcpBridge->start(bridgePort, wss);
+        }
+
+        if (!bridgeOk) {
+            m_connecting = false;
+            emit errorMessage(
+                Datagate::tr("Could not bind local port %1 for the WSS bridge. Another process may still hold it "
+                   "(e.g. orphan openvpn after killing DataGate). On Linux try: fuser -k %1/udp ; fuser -k %1/tcp")
+                    .arg(bridgePort));
+            return;
+        }
+
+        // redirect-gateway sends all traffic via tun; WSS to the proxy and HTTPS to Api:BaseUrl must stay on LAN.
+        QStringList bypassHosts;
+        bypassHosts << wss.host();
+        const QUrl apiBase(AppConfig::apiBaseUrl().trimmed());
+        if (apiBase.isValid() && !apiBase.host().isEmpty() && apiBase.host() != wss.host()) {
+            bypassHosts << apiBase.host();
+        }
+        const QString routeBypass = DatagateUtils::openVpnRouteBypassNetGatewayLines(bypassHosts);
+        if (!routeBypass.isEmpty()) {
+            qCInfo(lcVpn, "OpenVPN: route bypass for WSS/API (net_gateway):\n%s", qPrintable(routeBypass.trimmed()));
+        }
+
+        engineConfig = DatagateUtils::patchOvpnRemoteToLocal(
+            configText, QStringLiteral("127.0.0.1"), bridgePort, ignoreRg, routeBypass);
+    } else {
+        stopBridges();
+        // Direct TCP to the public OpenVPN port (unlike WSS→127.0.0.1). Keep full-tunnel push,
+        // but bind the transport to the LAN source IP and clamp MSS so redirect-gateway does not
+        // tear down the TCP session (WSS never hits this because remote is loopback).
+        if (!engineConfig.contains(QLatin1String("pull-filter ignore \"block-outside-dns\""), Qt::CaseInsensitive)) {
+            engineConfig += QStringLiteral("\npull-filter ignore \"block-outside-dns\"\n");
+        }
+        // OpenVPN itself adds remote/32 for redirect-gateway — only bypass dashboard/API here
+        // (avoids duplicate route EEXIST noise for the VPN endpoint).
+        QStringList bypassHosts;
+        const QUrl apiBase(AppConfig::apiBaseUrl().trimmed());
+        if (apiBase.isValid() && !apiBase.host().isEmpty() && apiBase.host() != pr.host) {
+            bypassHosts << apiBase.host();
+        }
+        const QString routeBypass = DatagateUtils::openVpnRouteBypassNetGatewayLines(bypassHosts);
+        if (!routeBypass.isEmpty()) {
+            engineConfig += QLatin1Char('\n');
+            engineConfig += routeBypass;
+            qCInfo(lcVpn, "OpenVPN: direct API bypass (net_gateway):\n%s", qPrintable(routeBypass.trimmed()));
+        }
+        if (!useUdp) {
+            // Profiles often ship `nobind`; that prevents `--local` and leaves the TCP socket
+            // unbound so redirect-gateway can blackhole it after CONNECTED.
+            engineConfig.replace(QRegularExpression(QStringLiteral("^\\s*nobind\\s*$\\n?"),
+                                       QRegularExpression::MultilineOption),
+                QString());
+            const QString lanSrc = DatagateUtils::ipv4SourceAddressForDestination(pr.host);
+            if (!lanSrc.isEmpty()
+                && !engineConfig.contains(QRegularExpression(QStringLiteral("^\\s*local\\s+"),
+                       QRegularExpression::MultilineOption))) {
+                // lport 0 = ephemeral local TCP port (default 1194 can clash / confuse after RST).
+                engineConfig += QStringLiteral("\nlocal %1\nlport 0\n").arg(lanSrc);
+                qCInfo(lcVpn, "OpenVPN: direct TCP bind local=%s lport=0 (LAN src toward %s; nobind cleared)",
+                    qPrintable(lanSrc), qPrintable(pr.host));
+            }
+            if (!engineConfig.contains(QRegularExpression(QStringLiteral("^\\s*mssfix\\s+"),
+                    QRegularExpression::MultilineOption))) {
+                engineConfig += QStringLiteral("\nmssfix 1300\n");
+            }
+        }
+        qCInfo(lcVpn, "OpenVPN: direct connect (no WSS) remote=%s port=%u (full-tunnel + local bind)",
+            qPrintable(pr.host), static_cast<unsigned>(pr.port));
+    }
 
 #if defined(DATAGATE_EMBEDDED_OPENVPN3)
     if (!AppConfig::openVpnUseSystemBinary()) {
-        QString embeddedBody = patched;
+        QString embeddedBody = engineConfig;
         {
 #if defined(OPENVPN_VERSION)
             const QString peerLabel = QStringLiteral(OPENVPN_VERSION);
@@ -473,12 +597,12 @@ void VpnSession::stepStartBridgeAndOpenVpn(const QString& configText)
             embeddedBody += QLatin1Char('\n');
             qCInfo(lcVpn, "OpenVPN 3 embedded: UV_DATAGATE_APP=%s", qPrintable(peerLabel));
         }
-        startEmbeddedOpenVpn3(embeddedBody, useUdp, bridgePort);
+        startEmbeddedOpenVpn3(embeddedBody, useUdp, bridgePort, useWssBridge);
         return;
     }
 #endif
 
-    QString ovpnFileBody = patched;
+    QString ovpnFileBody = engineConfig;
     {
         const QString peerLabel = DatagateUtils::datagateLinuxPeerVersionLabel(m_openVpnExe);
         if (!ovpnFileBody.contains(QLatin1String("push-peer-info"), Qt::CaseInsensitive)) {
@@ -503,8 +627,12 @@ void VpnSession::stepStartBridgeAndOpenVpn(const QString& configText)
     m_configFile->write(ovpnFileBody.toUtf8());
     m_configFile->flush();
 
-    emit statusMessage(useUdp ? Datagate::tr("UDP↔WSS bridge on port %1…").arg(bridgePort)
-                              : Datagate::tr("TCP↔WSS bridge on port %1…").arg(bridgePort));
+    if (useWssBridge) {
+        emit statusMessage(useUdp ? Datagate::tr("UDP↔WSS bridge on port %1…").arg(bridgePort)
+                                  : Datagate::tr("TCP↔WSS bridge on port %1…").arg(bridgePort));
+    } else {
+        emit statusMessage(Datagate::tr("Direct OpenVPN (no WSS bridge)…"));
+    }
     emit statusMessage(Datagate::tr("Starting OpenVPN…"));
 
     QStringList args;
@@ -530,7 +658,8 @@ void VpnSession::stepStartBridgeAndOpenVpn(const QString& configText)
     m_connecting = false;
     qCInfo(lcVpn, "OpenVPN: process started, pid=%lld", static_cast<long long>(m_ovpn->processId()));
     emit statusMessage(Datagate::tr("OpenVPN started."));
-    if (ignoreRg) {
+    // Only when AppConfig explicitly opts into split-tunnel (must NOT fire for normal WSS full-tunnel).
+    if (ignoreRg && useWssBridge) {
         emit statusMessage(
             Datagate::tr("IgnoreRedirectGateway is on: the server default-route push is ignored, so your public IP "
                "usually stays the same and only VPN-specific routes use the tunnel. Set "
@@ -608,6 +737,8 @@ void VpnSession::disconnectVpnInternal(bool force, const char* reason)
         m_configFile = nullptr;
     }
 
+    m_server = BestServer{};
+    m_localProfileId.clear();
     m_disconnecting = false;
     emit vpnDown();
 }
@@ -660,6 +791,7 @@ void VpnSession::onOpenVpnFinished(int exitCode, QProcess::ExitStatus st)
 
     // User-initiated disconnect already emitted vpnDown from disconnectVpnInternal.
     if (!stoppedByUser) {
+        m_localProfileId.clear();
         emit vpnDown();
     }
 }
@@ -696,8 +828,11 @@ void VpnSession::ovpn3HelperFlushProtocolLines()
             }
             deliverOvpn3Event(decodeHex(rest.left(sp)), decodeHex(rest.mid(sp + 1)));
         } else if (line.startsWith("DG3L ")) {
-            const QString qline = decodeHex(line.mid(5));
-            qCInfo(lcVpn).nospace() << "ovpn3: " << qline;
+            const QString qline = decodeHex(line.mid(5)).trimmed();
+            if (!qline.isEmpty()) {
+                qCInfo(lcVpn).nospace() << "ovpn3: " << qline;
+                emit statusMessage(qline);
+            }
 #if defined(__linux__)
             if (qline.contains(QLatin1String("tun_ioctl"), Qt::CaseInsensitive)
                 || (qline.contains(QLatin1String("TUN Error"), Qt::CaseInsensitive)
@@ -711,11 +846,17 @@ void VpnSession::ovpn3HelperFlushProtocolLines()
 
 #endif // DATAGATE_EMBEDDED_OPENVPN3_USE_EXTERNAL_HELPER (flush)
 
-void VpnSession::startEmbeddedOpenVpn3(const QString& patched, bool useUdp, quint16 bridgePort)
+void VpnSession::startEmbeddedOpenVpn3(const QString& patched, bool useUdp, quint16 bridgePort, bool viaWssBridge)
 {
     m_ovpn3TunCapHintEmitted = false;
-    emit statusMessage(useUdp ? Datagate::tr("UDP↔WSS bridge on port %1…").arg(bridgePort)
-                              : Datagate::tr("TCP↔WSS bridge on port %1…").arg(bridgePort));
+    if (viaWssBridge) {
+        emit statusMessage(useUdp ? Datagate::tr("UDP↔WSS bridge on port %1…").arg(bridgePort)
+                                  : Datagate::tr("TCP↔WSS bridge on port %1…").arg(bridgePort));
+    } else {
+        emit statusMessage(Datagate::tr("Direct OpenVPN (no WSS bridge)…"));
+        Q_UNUSED(useUdp);
+        Q_UNUSED(bridgePort);
+    }
     emit statusMessage(Datagate::tr("Starting OpenVPN 3…"));
 
 #if defined(DATAGATE_EMBEDDED_OPENVPN3_USE_EXTERNAL_HELPER)
@@ -730,6 +871,24 @@ void VpnSession::startEmbeddedOpenVpn3(const QString& patched, bool useUdp, quin
             "folder as DataGateLinux."));
         return;
     }
+
+#if defined(__linux__)
+    // Preflight: without CAP_NET_ADMIN, TUN + socket_protect fail and the session flaps.
+    // Offer Grant immediately instead of connecting into a NETWORK_EOF loop.
+    if (!DatagateUtils::linuxExecutableHasCapNetAdmin(helperExe)) {
+        stopBridges();
+        m_connecting = false;
+        emit openVpnCapabilitySetupRecommended(Datagate::tr(
+            "DataGateOvpn3Helper has no CAP_NET_ADMIN (common after rebuild/copy).\n\n"
+            "Linux needs this to create TUN and to keep the VPN TCP socket off the tunnel "
+            "(socket_protect / host-route).\n\n"
+            "Click «Grant TUN capability…», approve the one system prompt, then Connect again "
+            "(no full app restart needed for the helper).\n\n"
+            "getcap:\n%1")
+                                                   .arg(DatagateUtils::linuxFileGetcapLine(helperExe)));
+        return;
+    }
+#endif
 
     delete m_ovpn3HelperProfile;
     m_ovpn3HelperProfile = new QTemporaryFile(this);
@@ -855,6 +1014,7 @@ void VpnSession::onOvpn3ThreadFinished(const QString& errText)
     m_userStopVpn = false;
 
     if (!stoppedByUser) {
+        m_localProfileId.clear();
         emit vpnDown();
     }
 }
