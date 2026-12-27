@@ -53,6 +53,8 @@ qt_add_executable(DataGateLinux
     src/AuthSession.cpp
     src/AuthSession.h
     src/ClientIdentity.cpp
+    src/ConnectionDiagnostics.cpp
+    src/ConnectionDiagnostics.h
     src/ClientIdentity.h
     src/DatagateAuthLogin.cpp
     src/DatagateAuthLogin.h

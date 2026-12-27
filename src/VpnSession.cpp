@@ -1,4 +1,5 @@
 #include "VpnSession.h"
+#include <QNetworkInterface>
 #include "ClientIdentity.h"
 
 #include "AppConfig.h"
@@ -63,6 +64,59 @@ VpnSession::VpnSession(QObject* parent)
     , m_udpBridge(new UdpWssBridge(this))
     , m_ovpn(new QProcess(this))
 {
+    handshake.setSingleShot(true);
+    connect(&handshake, &QTimer::timeout, this, [this] {
+        if (!diagnostics.handshakeMs() || diagnostics.connected() || !isOpenVpnEngineBusy() || m_disconnecting) return;
+        const auto interfaces = QNetworkInterface::allInterfaces();
+        const bool online = std::any_of(interfaces.begin(), interfaces.end(), [](const auto& nic) {
+            const auto flags = nic.flags();
+            return flags.testFlag(QNetworkInterface::IsRunning) && !flags.testFlag(QNetworkInterface::IsLoopBack)
+                && nic.type() != QNetworkInterface::Virtual && !nic.addressEntries().isEmpty();
+        });
+        if (!online) {
+            diagnostics.record("NetworkLost", "NetworkUnavailable");
+            armHandshake();
+            return;
+        }
+        diagnostics.record("ConnectionAttemptFailed", "VpnHandshakeTimeout");
+        if (!recoveryBudget.isValid()) recoveryBudget.start();
+        const int previous = m_server.serverId;
+        recovering = true;
+        disconnectVpnInternal(false, "catalog handshake timeout");
+        if (!diagnostics.active() || isOpenVpnEngineBusy()) return;
+        if (recoveryBudget.elapsed() >= diagnostics.budgetMs()) {
+            diagnostics.end("RecoveryBudgetExhausted", "RecoveryBudgetExhausted");
+            return;
+        }
+        if (tried.isEmpty() && retries < diagnostics.retries()) {
+            ++retries;
+            m_manualServerId = previous;
+            diagnostics.record("ReconnectStarted");
+        } else {
+            tried.insert(previous);
+            if (tried.size() > diagnostics.alternatives()) {
+                diagnostics.end("RecoveryBudgetExhausted", "RecoveryBudgetExhausted");
+                return;
+            }
+            switching = true;
+            diagnostics.record("FailoverStarted");
+        }
+        recovering = true;
+        m_connecting = true;
+        m_userStopVpn = false;
+        stepFetchServers();
+    });
+    connect(this, &VpnSession::errorMessage, this, [this] {
+        handshake.stop();
+        if (!m_disconnecting && diagnostics.active())
+            diagnostics.end(diagnostics.connected() ? "ConnectionLost" : "ConnectionFailed", "Unknown");
+    });
+    connect(this, &VpnSession::vpnDown, this, [this] {
+        if (recovering || m_userStopVpn || m_disconnecting) return;
+        handshake.stop();
+        if (diagnostics.active())
+            diagnostics.end(diagnostics.connected() ? "ConnectionLost" : "ConnectionFailed", "EngineExited");
+    });
     connect(m_ovpn, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
         &VpnSession::onOpenVpnFinished);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -95,6 +149,15 @@ VpnSession::VpnSession(QObject* parent)
                 continue;
             }
             qCDebug(lcVpn).nospace() << "openvpn: " << line;
+            if (line.endsWith("Initialization Sequence Completed")) tunnelEstablished();
+            if (line.contains("AUTH_FAILED")) {
+                handshake.stop();
+                diagnostics.end("AuthenticationFailed", "AuthenticationFailed");
+            }
+            if (line.contains("SIGUSR1[soft") && diagnostics.connected()) {
+                diagnostics.lost();
+                armHandshake();
+            }
             emit engineLog(line);
         }
     });
@@ -221,12 +284,35 @@ bool VpnSession::beginConnectAttempt(const QString& openVpnExecutable)
     return true;
 }
 
+void VpnSession::armHandshake()
+{
+    const int ms = diagnostics.handshakeMs();
+    if (ms > 0) handshake.start(ms);
+}
+
+void VpnSession::tunnelEstablished()
+{
+    handshake.stop();
+    if (switching) diagnostics.record("FailoverSucceeded");
+    else if (retries > 0) diagnostics.record("ReconnectSucceeded");
+    diagnostics.established();
+    switching = recovering = false;
+    recoveryBudget.invalidate();
+    retries = 0;
+    tried.clear();
+}
+
 void VpnSession::connectVpn(const QString& backendBaseUrl, const QString& bearerAccessToken,
     const QString& openVpnExecutable, bool autoPickServer, int manualServerId)
 {
     if (!beginConnectAttempt(openVpnExecutable)) {
         return;
     }
+    switching = recovering = false;
+    retries = 0;
+    recoveryBudget.invalidate();
+    tried.clear();
+    diagnostics.begin(autoPickServer);
     m_autoPickServer = autoPickServer;
     m_manualServerId = manualServerId;
     m_baseUrl = backendBaseUrl.trimmed();
@@ -251,6 +337,10 @@ void VpnSession::connectLocalOvpn(const QString& ovpnText, const QString& displa
     if (!beginConnectAttempt(openVpnExecutable)) {
         return;
     }
+    handshake.stop();
+    diagnostics.end("UserCancelled", "UserCancelled");
+    recovering = switching = false;
+    recoveryBudget.invalidate();
     m_baseUrl.clear();
     m_token.clear();
     m_commonName.clear();
@@ -286,10 +376,9 @@ void VpnSession::stepFetchServers()
     QNetworkReply* reply = m_nam->get(req);
     m_activeReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        if (m_activeReply == reply) {
-            m_activeReply.clear();
-        }
         reply->deleteLater();
+        if (m_activeReply != reply) return;
+        m_activeReply.clear();
         if (!m_connecting) {
             return;
         }
@@ -301,12 +390,30 @@ void VpnSession::stepFetchServers()
                 detail = QStringLiteral("HTTP %1 — %2").arg(httpCode).arg(detail);
             }
             qCWarning(lcVpn, "get-all-with-status failed: %s", qPrintable(detail));
+            diagnostics.end("ServerSelectionFailed", "ServerListUnavailable");
             emit errorMessage(Datagate::tr("Servers: %1").arg(detail));
             return;
         }
         const QByteArray body = reply->readAll();
         std::optional<BestServer> best;
-        if (m_autoPickServer) {
+        if (recovering) {
+            if (!diagnostics.handshakeMs() || recoveryBudget.elapsed() >= diagnostics.budgetMs()) {
+                m_connecting = false;
+                diagnostics.end("RecoveryBudgetExhausted", "RecoveryBudgetExhausted");
+                emit vpnDown();
+                return;
+            }
+            if (switching) best = DatagateUtils::nextRecoveryServer(body, tried);
+            else best = DatagateUtils::pickServerByIdFromStatusJson(body, m_manualServerId);
+            if (!best || !best->quotaExplicitlyGranted || best->isXray() || !best->isOnline) {
+                m_connecting = false;
+                const QString outcome = tried.size() > 1 ? "AllServersFailed" : "NoEligibleServers";
+                diagnostics.end(outcome, outcome);
+                emit vpnDown();
+                return;
+            }
+            recovering = false;
+        } else if (m_autoPickServer) {
             best = DatagateUtils::pickBestServerWinStyle(body);
         } else {
             best = DatagateUtils::pickServerByIdFromStatusJson(body, m_manualServerId);
@@ -325,16 +432,19 @@ void VpnSession::stepFetchServers()
             }
             if (!best->isAccessibleForUserQuotaPlan) {
                 m_connecting = false;
+                diagnostics.end("QuotaExceeded", "QuotaExceeded");
                 emit errorMessage(Datagate::tr("This VPN server is not included in your quota plan."));
                 return;
             }
         }
         if (!best.has_value()) {
             m_connecting = false;
+            diagnostics.end("NoEligibleServers", "NoEligibleServers");
             emit errorMessage(Datagate::tr("No WSS-enabled servers available."));
             return;
         }
         m_server = *best;
+        diagnostics.selected(m_server.serverId);
         emit statusMessage(Datagate::tr("Selected server: %1").arg(m_server.name));
 
         const QString installId = DatagateUtils::installationIdFromSettings();
@@ -366,10 +476,9 @@ void VpnSession::stepTryDownload(bool afterCreate)
     QNetworkReply* reply = m_nam->post(req, payload);
     m_activeReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply, afterCreate]() {
-        if (m_activeReply == reply) {
-            m_activeReply.clear();
-        }
         reply->deleteLater();
+        if (m_activeReply != reply) return;
+        m_activeReply.clear();
         if (!m_connecting) {
             return;
         }
@@ -445,10 +554,9 @@ void VpnSession::stepCreateOnServer()
     QNetworkReply* reply = m_nam->post(req, payload);
     m_activeReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
-        if (m_activeReply == reply) {
-            m_activeReply.clear();
-        }
         reply->deleteLater();
+        if (m_activeReply != reply) return;
+        m_activeReply.clear();
         if (!m_connecting) {
             return;
         }
@@ -476,6 +584,12 @@ void VpnSession::stepStartBridgeAndOpenVpn(const QString& configText)
 
 void VpnSession::startOpenVpnEngine(const QString& configText, bool useWssBridge)
 {
+    if (recoveryBudget.isValid() && (!diagnostics.handshakeMs() || recoveryBudget.elapsed() >= diagnostics.budgetMs())) {
+        m_connecting = false;
+        diagnostics.end("RecoveryBudgetExhausted", "RecoveryBudgetExhausted");
+        emit vpnDown();
+        return;
+    }
     const QString proto = DatagateUtils::tryGetProtoFromOvpn(configText).toLower();
     const bool useUdp = proto.startsWith(QStringLiteral("udp"));
     const ParsedRemote pr = DatagateUtils::parseFirstRemoteFromOvpn(configText);
@@ -644,6 +758,7 @@ void VpnSession::startOpenVpnEngine(const QString& configText, bool useWssBridge
     m_ovpn->setProcessChannelMode(QProcess::MergedChannels);
     qCInfo(lcVpn, "OpenVPN: launching exe=%s config=%s", qPrintable(m_openVpnExe),
         m_configFile ? qPrintable(m_configFile->fileName()) : "(no file)");
+    armHandshake();
     m_ovpn->start();
     if (!m_ovpn->waitForStarted(8000)) {
         qCWarning(lcVpn, "OpenVPN: waitForStarted failed: %s", qPrintable(m_ovpn->errorString()));
@@ -671,6 +786,9 @@ void VpnSession::startOpenVpnEngine(const QString& configText, bool useWssBridge
 
 void VpnSession::disconnectVpn(const char* reason)
 {
+    handshake.stop();
+    recovering = switching = false;
+    diagnostics.end(diagnostics.connected() ? "UserDisconnected" : "UserCancelled", "UserCancelled");
     disconnectVpnInternal(false, reason);
 }
 
@@ -913,6 +1031,7 @@ void VpnSession::startEmbeddedOpenVpn3(const QString& patched, bool useUdp, quin
     m_ovpn3Helper->setProcessChannelMode(QProcess::SeparateChannels);
     qCInfo(lcVpn, "OpenVPN 3 helper: exe=%s profile=%s", qPrintable(helperExe),
         m_ovpn3HelperProfile ? qPrintable(m_ovpn3HelperProfile->fileName()) : "(null)");
+    armHandshake();
     m_ovpn3Helper->start();
     if (!m_ovpn3Helper->waitForStarted(8000)) {
         qCWarning(lcVpn, "OpenVPN 3 helper: waitForStarted failed: %s", qPrintable(m_ovpn3Helper->errorString()));
@@ -941,6 +1060,7 @@ void VpnSession::startEmbeddedOpenVpn3(const QString& patched, bool useUdp, quin
     const std::string profile = patched.toUtf8().toStdString();
     const std::string gui = guiVer.toUtf8().toStdString();
 
+    armHandshake();
     m_ovpn3Thread = std::make_unique<std::thread>([this, profile, gui]() {
         Datagate::DatagateOvpn3Client client;
         m_ovpn3Active.store(&client);
@@ -985,7 +1105,16 @@ void VpnSession::deliverOvpn3Event(const QString& name, const QString& info)
     } else {
         emit statusMessage(name + QLatin1String(": ") + info);
     }
+    if (name == "AUTH_FAILED") {
+        handshake.stop();
+        diagnostics.end("AuthenticationFailed", "AuthenticationFailed");
+    }
+    if (name == "RECONNECTING" && diagnostics.connected()) {
+        diagnostics.lost();
+        armHandshake();
+    }
     if (name.compare(QLatin1String("CONNECTED"), Qt::CaseInsensitive) == 0) {
+        tunnelEstablished();
         m_connecting = false;
         emit vpnUp();
     }

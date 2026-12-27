@@ -855,6 +855,8 @@ void MainWindow::wireSessionSignals()
         appendLog(t);
     });
     connect(m_xray, &XraySession::errorMessage, this, [this](const QString& t) {
+        auto& trace = m_vpn->catalogDiagnostics();
+        if (trace.xrayActive()) trace.end("ConnectionFailed", "Unknown");
         m_status->setText(t);
         appendLog(Datagate::tr("Error: ") + t);
         QMessageBox::warning(this, Datagate::tr("DataGate"), t);
@@ -863,6 +865,8 @@ void MainWindow::wireSessionSignals()
     connect(m_xray, &XraySession::openVpnCapabilitySetupRecommended, this,
         &MainWindow::onOpenVpnCapabilityRecommended);
     connect(m_xray, &XraySession::vpnUp, this, [this, onUp]() {
+        auto& trace = m_vpn->catalogDiagnostics();
+        if (trace.xrayActive()) trace.record("EngineStarted");
         QString label = m_xray->activeDisplayName();
         if (AppConfig::xrayUseTun()) {
             label += Datagate::tr(" (TUN + SOCKS :%1)").arg(AppConfig::xraySocksPort());
@@ -870,6 +874,10 @@ void MainWindow::wireSessionSignals()
             label += Datagate::tr(" (SOCKS :%1)").arg(AppConfig::xraySocksPort());
         }
         onUp(label);
+    });
+    connect(m_xray, &XraySession::vpnDown, this, [this] {
+        auto& trace = m_vpn->catalogDiagnostics();
+        if (trace.xrayActive()) trace.end("EngineStopped", "EngineExited");
     });
     connect(m_xray, &XraySession::vpnDown, this, onDown);
 }
@@ -2040,6 +2048,8 @@ void MainWindow::connectXrayForServer(int serverId, const QString& serverName)
     navigateTo(0);
     m_connectBtn->setEnabled(false);
     m_connectBtn->setText(Datagate::tr("Connecting…"));
+    m_vpn->catalogDiagnostics().begin(false, true);
+    m_vpn->catalogDiagnostics().selected(serverId);
     m_xray->connectFromConfigText(configJson, profileName, saved->id);
 }
 

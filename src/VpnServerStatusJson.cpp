@@ -33,10 +33,22 @@ int readServerType(const QJsonObject& serverObj)
     return v.toInt(0);
 }
 
+QJsonObject serverObject(const QJsonObject& item)
+{
+    if (item.contains("vpnServerResponses"))
+        return item.value("vpnServerResponses").toObject().value("vpnServer").toObject();
+    return item.value("openVpnServerResponses").toObject().value("openVpnServer").toObject();
+}
+
+QJsonArray statusRows(const QJsonObject& root)
+{
+    const auto data = root.value("data").toObject();
+    return data.value(data.contains("vpnServerWithStatuses") ? "vpnServerWithStatuses" : "openVpnServerWithStatuses").toArray();
+}
+
 BestServer bestServerFromStatusItem(const QJsonObject& item)
 {
-    const QJsonObject serverObj = item.value(QStringLiteral("openVpnServerResponses")).toObject()
-        .value(QStringLiteral("openVpnServer")).toObject();
+    const QJsonObject serverObj = serverObject(item);
     BestServer b;
     b.serverId = serverObj.value(QStringLiteral("id")).toInt(-1);
     b.name = serverObj.value(QStringLiteral("serverName")).toString().trimmed();
@@ -53,6 +65,8 @@ BestServer bestServerFromStatusItem(const QJsonObject& item)
     {
         const QJsonValue v1 = serverObj.value(QStringLiteral("isAccessibleForUserQuotaPlan"));
         const QJsonValue v2 = serverObj.value(QStringLiteral("IsAccessibleForUserQuotaPlan"));
+        b.quotaExplicitlyGranted = (v1.isUndefined() ? v2 : v1).toBool(false)
+            && !serverObj.value("isDisabled").toBool() && !serverObj.value("isDeleted").toBool();
         if (v1.isUndefined() && v2.isUndefined()) {
             b.isAccessibleForUserQuotaPlan = true;
         } else if (!v1.isUndefined()) {
@@ -100,17 +114,13 @@ std::optional<QVector<BestServer>> parseWssServersFromStatusJson(const QByteArra
                                    << root.value(QStringLiteral("message")).toString();
         return std::nullopt;
     }
-    const QJsonArray arr = root.value(QStringLiteral("data")).toObject()
-                               .value(QStringLiteral("openVpnServerWithStatuses"))
-                               .toArray();
+    const QJsonArray arr = statusRows(root);
 
     QVector<BestServer> ranked;
     ranked.reserve(arr.size());
     for (const QJsonValue& v : arr) {
         const QJsonObject item = v.toObject();
-        const QJsonObject serverObj = item.value(QStringLiteral("openVpnServerResponses")).toObject()
-                                          .value(QStringLiteral("openVpnServer"))
-                                          .toObject();
+        const QJsonObject serverObj = serverObject(item);
         const BestServer b = bestServerFromStatusItem(item);
         if (!isWssOpenVpnCandidate(serverObj, b)) {
             continue;
@@ -134,17 +144,13 @@ std::optional<QVector<BestServer>> parseManualConnectServersFromStatusJson(const
     if (!root.value(QStringLiteral("success")).toBool(false)) {
         return std::nullopt;
     }
-    const QJsonArray arr = root.value(QStringLiteral("data")).toObject()
-                               .value(QStringLiteral("openVpnServerWithStatuses"))
-                               .toArray();
+    const QJsonArray arr = statusRows(root);
 
     QVector<BestServer> ranked;
     ranked.reserve(arr.size());
     for (const QJsonValue& v : arr) {
         const QJsonObject item = v.toObject();
-        const QJsonObject serverObj = item.value(QStringLiteral("openVpnServerResponses")).toObject()
-                                          .value(QStringLiteral("openVpnServer"))
-                                          .toObject();
+        const QJsonObject serverObj = serverObject(item);
         const BestServer b = bestServerFromStatusItem(item);
         if (!isManualConnectCandidate(serverObj, b)) {
             continue;
@@ -160,6 +166,18 @@ std::optional<QVector<BestServer>> parseManualConnectServersFromStatusJson(const
 } // namespace
 
 namespace DatagateUtils {
+
+std::optional<BestServer> nextRecoveryServer(const QByteArray& jsonBody, const QSet<int>& excluded)
+{
+    const auto candidates = parseWssServersFromStatusJson(jsonBody);
+    std::optional<BestServer> next;
+    if (!candidates) return next;
+    for (const auto& candidate : *candidates) {
+        if (candidate.serverId <= 0 || !candidate.quotaExplicitlyGranted || !candidate.isOnline || excluded.contains(candidate.serverId)) continue;
+        if (!next || candidate.countConnectedClients < next->countConnectedClients) next = candidate;
+    }
+    return next;
+}
 
 std::optional<BestServer> pickBestServerWinStyle(const QByteArray& jsonBody)
 {
