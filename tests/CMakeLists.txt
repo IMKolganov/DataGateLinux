@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20)
+project(DiagnosticsTests LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_AUTOMOC ON)
+find_package(Qt6 REQUIRED COMPONENTS Network Test)
+enable_testing()
+add_executable(DiagnosticsTest DiagnosticsTest.cpp ../src/ConnectionDiagnostics.cpp
+    ../src/ClientIdentity.cpp ../src/VpnServerStatusJson.cpp)
+target_include_directories(DiagnosticsTest PRIVATE ../src)
+target_link_libraries(DiagnosticsTest PRIVATE Qt6::Network Qt6::Test)
+add_test(NAME Diagnostics COMMAND DiagnosticsTest)

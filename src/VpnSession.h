@@ -11,6 +11,8 @@
 #include <QString>
 
 #include "DatagateUtils.h"
+#include "ConnectionDiagnostics.h"
+#include <QSet>
 
 #if defined(DATAGATE_EMBEDDED_OPENVPN3) && !defined(DATAGATE_EMBEDDED_OPENVPN3_USE_EXTERNAL_HELPER)
 namespace Datagate {
@@ -45,7 +47,7 @@ public:
     /// reason is logged (e.g. why OpenVPN received SIGTERM). Pass nullptr for default.
     void disconnectVpn(const char* reason = nullptr);
 
-    /// Future Access/cloud Xray uses XrayClientLinksApi + XraySession (not VpnSession).
+    ConnectionDiagnostics& catalogDiagnostics() { return diagnostics; }
 signals:
     void statusMessage(const QString& text);
     void errorMessage(const QString& text);
@@ -57,6 +59,15 @@ signals:
     void vpnDown();
 
 private:
+    ConnectionDiagnostics diagnostics{this};
+    QTimer handshake;
+    QElapsedTimer recoveryBudget;
+    QSet<int> tried;
+    int retries = 0;
+    bool switching = false;
+    bool recovering = false;
+    void armHandshake();
+    void tunnelEstablished();
     void stepFetchServers();
     void stepTryDownload(bool afterCreate);
     void stepCreateOnServer();

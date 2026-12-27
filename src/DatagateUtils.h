@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QString>
 #include <QStringList>
+#include <QSet>
 #include <QUrl>
 #include <QVector>
 #include <utility>
@@ -21,6 +22,7 @@ struct BestServer {
     bool isOnline = false;
     /// From v2 API; true if missing (v1-compatible).
     bool isAccessibleForUserQuotaPlan = true;
+    bool quotaExplicitlyGranted = false;
     /// API VpnServerType: 0 = OpenVpn, 1 = Xray.
     int serverType = 0;
     bool isXray() const { return serverType == 1; }
@@ -80,6 +82,7 @@ QString httpsToWssProxyBase(const QString& baseApiUrl);
 /// wss://…/api/proxy[?mode=udp] — matches engine BridgeManager for UDP.
 QUrl wssProxyUrl(const QString& baseApiUrl, bool udpMode);
 
+std::optional<BestServer> nextRecoveryServer(const QByteArray& jsonBody, const QSet<int>& excluded);
 std::optional<BestServer> pickBestServerWinStyle(const QByteArray& jsonBody);
 
 /// WSS OpenVPN servers only: id and display name (Statistics / legacy).

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(DataGateLinux VERSION 1.1.1 LANGUAGES CXX)
+project(DataGateLinux VERSION 1.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,6 +53,8 @@ qt_add_executable(DataGateLinux
     src/AuthSession.cpp
     src/AuthSession.h
     src/ClientIdentity.cpp
+    src/ConnectionDiagnostics.cpp
+    src/ConnectionDiagnostics.h
     src/ClientIdentity.h
     src/DatagateAuthLogin.cpp
     src/DatagateAuthLogin.h
